@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 import { readRespondents } from "./csv.js";
 import { completeRespondent, inspectCurrentPage, validateRespondent } from "./forms.js";
 import { readLedger, recordSubmission, responseKey } from "./ledger.js";
+import { validateFormUrl } from "./url.js";
 
 function usage() {
   console.log(`Usage:
@@ -31,29 +32,30 @@ function parseArgs(args) {
   return { positional, flags, maxSubmissions };
 }
 
-function validateFormUrl(value) {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || !["docs.google.com", "forms.google.com"].includes(url.hostname)) {
-    throw new Error("Use an HTTPS Google Forms URL (docs.google.com or forms.google.com).");
-  }
-  return url.toString();
+function isGoogleFormDestination(value) {
+  return ["docs.google.com", "forms.google.com"].includes(new URL(value).hostname);
 }
 
 async function navigateToForm(page, formUrl, headed) {
   await page.goto(formUrl, { waitUntil: "domcontentloaded" });
-  if (new URL(page.url()).hostname !== "accounts.google.com") return;
-  if (!headed || !process.stdin.isTTY) {
-    throw new Error("Google sign-in is required. Retry with --headed in an interactive terminal to sign in manually.");
+  const currentHost = new URL(page.url()).hostname;
+  if (currentHost === "accounts.google.com") {
+    if (!headed || !process.stdin.isTTY) {
+      throw new Error("Google sign-in is required. Retry with --headed in an interactive terminal to sign in manually.");
+    }
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      await prompt.question("Complete Google sign-in in the browser, then press Enter to continue. ");
+    } finally {
+      prompt.close();
+    }
+    await page.goto(formUrl, { waitUntil: "domcontentloaded" });
+    if (new URL(page.url()).hostname === "accounts.google.com") {
+      throw new Error("Google sign-in was not completed; stopping without submitting.");
+    }
   }
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    await prompt.question("Complete Google sign-in in the browser, then press Enter to continue. ");
-  } finally {
-    prompt.close();
-  }
-  await page.goto(formUrl, { waitUntil: "domcontentloaded" });
-  if (new URL(page.url()).hostname === "accounts.google.com") {
-    throw new Error("Google sign-in was not completed; stopping without submitting.");
+  if (!isGoogleFormDestination(page.url())) {
+    throw new Error("The link did not resolve to docs.google.com or forms.google.com.");
   }
 }
 

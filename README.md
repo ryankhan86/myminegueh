@@ -11,7 +11,7 @@ npx playwright install chromium
 
 ## Use
 
-Inspect the currently visible section and print question titles, detected types, required status, and available options:
+Inspect the currently visible section and print question titles, detected types, required status, and available options. Both regular Google Forms URLs and `forms.gle` short links are accepted:
 
 ```sh
 npm start -- inspect "https://docs.google.com/forms/d/e/FORM_ID/viewform"
